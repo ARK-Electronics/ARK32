@@ -44,7 +44,7 @@ def test_upstream_dataset_params_use_schema_defaults(tmp_path):
         # The SITL seed and DroneCAN ERASE restore the ARK protection
         # envelope on top of the historical configurator skeleton. Keep
         # these expectations independent of the adapter's defaults callback.
-        for offset, value in ((43, 105), (44, 100), (46, 0), (184, 15)):
+        for offset, value in ((43, 90), (44, 100), (46, 0), (184, 15)):
             expected[offset] = value
         versions = dict(re.findall(
             r'^\\s*#define\\s+(EEPROM_VERSION|VERSION_MAJOR|VERSION_MINOR)\\s+(\\d+)',
