@@ -55,7 +55,7 @@
 /* Model the ARK protection envelope: the SITL seed image and a DroneCAN param
  * erase must land where a shipped ARK ESC does, or the duty-limit tests verify
  * a board nobody ships. Same values as the ARK_G431_CAN block below. */
-#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 105
+#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 90
 #	define TARGET_DEFAULT_CURRENT_LIMIT 100
 #	define TARGET_DEFAULT_TEMP_DERATE_BAND 15
 #	define TARGET_DEFAULT_INPUT_TYPE 0
@@ -89,7 +89,7 @@
 #	define CURRENT_OFFSET 0
 #	define CURRENT_AUTO_OFFSET
 #	define TARGET_MIN_BEMF_COUNTS 3
-#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 105
+#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 90
 #	define TARGET_DEFAULT_CURRENT_LIMIT 100
 #	define TARGET_DEFAULT_TEMP_DERATE_BAND 15
 #	define TARGET_DEFAULT_INPUT_TYPE 0
@@ -225,8 +225,10 @@
 	 * values as factory/ARK_G431_CAN_eeprom_defaults.json, enforced by
 	 * scripts/check-erase-defaults.py: an erase has to leave the ESC with the
 	 * protection it shipped with, not the AM32 configurator's disabled pair.
-	 * 105 C foldback onset over a 15 C band, 100 = 200 A. */
-#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 105
+	 * 90 C foldback onset over a 15 C band, so full derate lands at 105 C,
+	 * the STM32G491xxI6 junction limit (6-suffix parts are rated to 105 C).
+	 * 100 = 200 A. */
+#	define TARGET_DEFAULT_TEMPERATURE_LIMIT 90
 #	define TARGET_DEFAULT_CURRENT_LIMIT 100
 #	define TARGET_DEFAULT_TEMP_DERATE_BAND 15
 #	define TARGET_DEFAULT_INPUT_TYPE 0
@@ -455,8 +457,9 @@
  * enforce this and they must agree, or the one you did not change silently
  * wins: settings.c coerces an out-of-range limits.temperature to 255
  * (disabled), and the DroneCAN parameter table re-validates the same byte
- * at boot and substitutes TEMPERATURE_LIMIT's default (105) instead. A
- * bench that lowered only settings.c saw its 30 C write come back as 105.
+ * at boot and substitutes TEMPERATURE_LIMIT's default
+ * (TARGET_DEFAULT_TEMPERATURE_LIMIT) instead. A bench that lowered only
+ * settings.c saw its 30 C write come back as the default.
  *
  * Build-time override for bench verification ONLY - the derate runs from
  * limits.temperature upward to +temp_derate_band_c, so exercising it at

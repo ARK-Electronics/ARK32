@@ -74,7 +74,7 @@ protection limits differ by product:
 | Timing advance | **15° fixed** | **15° fixed** |
 | PWM input min/max | 1020 / 1980 µs | 1020 / 1980 µs |
 | Input type | DShot (`1`) | **AUTO** (`0`): DShot/PWM detect, DroneCAN prioritised while RawCommand is live |
-| Thermal derate | off (`141`) | **105 → 120 °C die** |
+| Thermal derate | off (`141`) | **90 → 105 °C die** |
 | Derate band | — (15 °C default) | **15 °C** (byte 184) |
 | Current limit | off (`102`) | **200 A** (stored `100`, 2 A/count) |
 | Current PID (P/I/D) | 100 / 0 / 50 | 100 / 0 / 50 |
@@ -100,7 +100,7 @@ those ranges and therefore mean OFF. The G431 CAN board arms both:
 - **Thermal**: a soft foldback, never a cutoff. The duty ceiling falls
   linearly from full authority at the onset (`temperature_limit`) to 10%
   one band later (`temperature_derate_band`, DroneCAN `TEMP_DERATE_BAND`,
-  5..40 °C), off a 64 ms-filtered die temperature. 105 → 120 °C by default.
+  5..40 °C), off a 64 ms-filtered die temperature. 90 → 105 °C by default.
 - **Current**: a 200 A backstop below the DRV8350 VDS trip, ~80% of the
   shunt rating. It regulates 50 ms-averaged current, so it protects against
   sustained draw, not against a short.
@@ -113,13 +113,17 @@ those ranges and therefore mean OFF. The G431 CAN board arms both:
   with an 8 A limit: P=100 holds 7.7 A, P=50 7.1 A, P=25 6.5 A, and P=5
   fails outright at 14.7 A.
 
-The 105 °C onset follows professional 12S practice (APD and industrial
-T-Motor fold back around 110 °C), with one caveat to settle on the bench:
-**those vendors read an NTC on the power stage, this reads the MCU die.**
-The G4 die sensor is factory-calibrated at 30 °C and 110 °C, so the default
-band keeps almost the whole ramp inside the calibrated span and puts full
-derate below the part's 125 °C junction limit — but if the die-to-FET delta
-on this board turns out large, the onset belongs lower.
+The 90 °C onset puts full derate at 105 °C, which is the limit of two parts:
+- **The MCU.** The 12S board's MCU is an STM32G491xxI6, and 6-suffix parts are
+  rated to a 105 °C junction. The die sensor *is* that junction, so the old
+  105 → 120 °C band ran the MCU past its rating.
+- **The bus capacitors.** The X6S caps are also rated to 105 °C. They sit
+  beside the VBAT copper, which can run hotter than the die at high current.
+
+The whole 90 → 105 °C ramp sits inside the G4 die sensor's factory
+calibration points (30 °C and 110 °C). Vendors who fold back around 110 °C
+(APD, industrial T-Motor) read an NTC on the power stage, not an MCU die
+rated to 105 °C.
 
 The 4IN1 stays off: its shunt is shared by all four ESCs, so per-motor
 current limiting is not meaningful there, and its thermal placement has not

@@ -199,7 +199,7 @@ def test_param_erase_restores_armed_protections(sitl_can_factory, state_stream,
             'erase left the current limiter disabled: CURRENT_LIMIT=%d' % c
         assert 5 <= b <= 40, 'erase left a nonsense foldback band: %d' % b
         # Shipped ARK_G431_CAN envelope (TARGET_DEFAULT_* in targets.h).
-        assert (t, c, b) == (105, 200, 15), \
-            'erase restored %s, expected (105, 200, 15)' % ((t, c, b),)
+        assert (t, c, b) == (90, 200, 15), \
+            'erase restored %s, expected (90, 200, 15)' % ((t, c, b),)
     finally:
         node.close()

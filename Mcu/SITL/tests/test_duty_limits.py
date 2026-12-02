@@ -14,7 +14,7 @@ Three things are asserted here, and each is a bug this tree has shipped:
    inherited 141/102 from the AM32 configurator skeleton, values that sit
    just OUTSIDE the ranges settings.c arms, so every ARK ESC shipped with
    both limiters silently disabled. A default-eeprom run must now come up
-   derating at 105 C, and 255 must still disable it deliberately.
+   derating at 90 C, and 255 must still disable it deliberately.
 
 3. THE CEILINGS COMPOSE BY min(). Two limiters that multiplied would derate
    to 25% when each asked for 50%.
@@ -77,7 +77,7 @@ DERATE_BAND_C = 15  # THERMAL_DERATE_BAND_DEFAULT; eeprom 184 overrides
 CEIL_FLOOR = 200
 FULL_CEIL = 2000
 # Src/DroneCAN/DroneCAN.c default_settings[43] / factory/*_eeprom_defaults.json
-DEFAULT_TEMP_LIMIT_C = 105
+DEFAULT_TEMP_LIMIT_C = 90
 # The published degree is rounded while the derate uses full-resolution Q12,
 # so the ceiling can legitimately sit up to half a degree either side of the
 # curve for the degree being reported: 0.5 C * (1800/band) counts, plus slack.

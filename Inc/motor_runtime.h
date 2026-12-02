@@ -139,10 +139,10 @@ extern volatile int16_t degrees_celsius_filtered;
  * airframe loads the ESC: a wide band trades a longer partial-power
  * excursion for a gentler thrust change, a narrow one the reverse.
  *
- * Default 15 C keeps the whole ramp inside the die sensor's useful range
+ * Default 15 C keeps the whole ramp inside the die sensor's calibrated range
  * on ARK_G431_CAN: the G4 factory calibration points are 30 C and 110 C
- * (stm32g4xx_ll_adc.h), so 105 -> 120 C only extrapolates over the last
- * 10 C, and full derate lands below the part's 125 C junction limit.
+ * (stm32g4xx_ll_adc.h), and the shipped 90 -> 105 C ramp reaches full derate
+ * at the STM32G491xxI6 junction limit (105 C for 6-suffix parts).
  */
 #define THERMAL_DERATE_BAND_DEFAULT 15
 #define THERMAL_DERATE_BAND_MIN 5

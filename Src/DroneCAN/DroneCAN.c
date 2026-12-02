@@ -408,13 +408,15 @@ static uint32_t millis32(void)
  * apply_post_skeleton_defaults() therefore re-applies this target's shipped
  * values from the TARGET_DEFAULT_* macros in targets.h after the memcpy. It
  * is per-target on purpose: SITL keeps the generic defaults, ARK_G431_CAN
- * gets 105 C over a 15 C band and 100 raw = 200 A.
+ * gets 90 C over a 15 C band and 100 raw = 200 A.
  *
- * 105 C: foldback onset, in line with professional 12S practice (APD/T-Motor
- * derate around 110) and inside the G4 die sensor's factory calibration span
- * (30..110 C). CAVEAT worth carrying: those vendors read an NTC on the power
- * stage, this reads the MCU die, and the die-to-FET delta on this board has
- * not been benched - if it turns out large, the onset belongs lower.
+ * 90 C: foldback onset, so full derate (90 + 15) lands at 105 C, the junction
+ * limit of the 12S board's STM32G491xxI6 (6-suffix parts are rated to 105 C).
+ * The die sensor is the MCU's own junction, so a 105 C onset ran the derate
+ * band past the part's rating. 90..105 C also sits inside the G4 die sensor's
+ * factory calibration span (30..110 C) and under the 105 C rating of the X6S
+ * bus capacitors, which sit beside the VBAT copper and can run hotter than
+ * the die at high current.
  * 100 raw = 200 A: the highest the enable gate accepts, ~80% of the ARK 12S
  * shunt rating, and above anything a healthy craft draws - a backstop, not a
  * flight limiter.
