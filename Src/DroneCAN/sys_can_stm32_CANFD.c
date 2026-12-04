@@ -232,7 +232,7 @@ static bool can_send(const CanardCANFrame *frame)
 	return true;
 }
 
-static void handleRxInterrupt(uint8_t fifo_index)
+static bool receiveFrame(uint8_t fifo_index)
 {
 	volatile uint32_t *fifo_status_reg = (fifo_index == 0) ? &FDCAN1->RXF0S : &FDCAN1->RXF1S;
 	volatile uint32_t *fifo_ack_reg = (fifo_index == 0) ? &FDCAN1->RXF0A : &FDCAN1->RXF1A;
@@ -242,7 +242,7 @@ static void handleRxInterrupt(uint8_t fifo_index)
 	uint32_t get_index_shift = (fifo_index == 0) ? FDCAN_RXF0S_F0GI_SHIFT : FDCAN_RXF1S_F1GI_SHIFT;
 
 	if ((*fifo_status_reg & fifo_level_mask) == 0) {
-		return;
+		return false;
 	}
 
 	uint32_t get_index = (*fifo_status_reg & get_index_mask) >> get_index_shift;
@@ -298,6 +298,15 @@ static void handleRxInterrupt(uint8_t fifo_index)
 	}
 
 	DroneCAN_handleFrame(&frame);
+	return true;
+}
+
+/* RFxN is one flag however many frames arrived since it was cleared, so the frames that land while this
+ * interrupt is held off (masked, or behind the flash write that a file.Read reply runs) raise it once.
+ * Taking one frame per interrupt left the rest in the FIFO until later traffic arrived. */
+static void handleRxInterrupt(uint8_t fifo_index)
+{
+	while (receiveFrame(fifo_index)) {}
 }
 
 static void handleTxCompleteInterrupt(void) {}
