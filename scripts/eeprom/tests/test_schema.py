@@ -145,8 +145,10 @@ class SchemaTests(unittest.TestCase):
         # Captured from the pre-schema production encoder and product JSON
         # (0ddd802a...), then byte 5 max_ramp 20 -> 10 for the exact ramp,
         # then bytes 13-14 "05" -> 0 (upstream brake_on_zero_throttle and
-        # demag_comp; see test_defaults_match_upstream_default_page).
-        self.assertEqual(hashlib.sha256(page).hexdigest(), 'd1583b2508e72dadc16cef33fe4e1a8ae18ab8f6d2175bde5ad5b73b2ef8c304')
+        # demag_comp; see test_defaults_match_upstream_default_page),
+        # then byte 46 input_type 1 -> 0 (Auto, so PWM arms out of the box).
+        self.assertEqual(hashlib.sha256(page).hexdigest(), '6118a0c00cf9c71c67cde34f618f8cfe148d15f293438d360e0b910ffd5a74c1')
+        self.assertEqual(page[46], 0)
         self.assertEqual(page[48:], b'\xff' * (1024 - 48))
         # The shipped page is layout 4: identical except the version byte.
         page4 = build_eeprom_page(product, 32, 0, 4)
