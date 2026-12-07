@@ -1595,9 +1595,12 @@ void DroneCAN_update()
 		set_rtc_backup_register(0, RTC_BKUP0_BOOTED);
 	}
 
-	if (canstats.on_receive == 5) {
+	// one ISR drain can process several transfers, so the count can step past 5
+	static bool signal_marked;
+	if (!signal_marked && canstats.on_receive >= 5) {
 		// indicate to bootloader that we were fully operational
 		set_rtc_backup_register(0, RTC_BKUP0_SIGNAL);
+		signal_marked = true;
 	}
 
 	DroneCAN_processTxQueue();
