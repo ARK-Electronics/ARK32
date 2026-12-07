@@ -140,7 +140,7 @@ The compare is limited to the source file's length because `.bl_image` is padded
 
 ```sh
 arm-none-eabi-objcopy -O binary --only-section=.bl_image \
-  obj/AM32_ARK_G431_CAN_*.elf /tmp/embedded.bin
+  obj/ARK32_ARK_G431_CAN_*.elf /tmp/embedded.bin
 cmp -n "$(wc -c < Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin)" \
   /tmp/embedded.bin Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin
 ```
