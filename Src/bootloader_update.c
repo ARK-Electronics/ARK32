@@ -23,6 +23,10 @@
 #include <stdint.h>
 #include <string.h>
 
+#if DRONECAN_SUPPORT
+#	include "DroneCAN/sys_can.h"
+#endif
+
 #if defined(EMBED_BOOTLOADER) && (defined(MCU_F051) || defined(MCU_G431))
 
 /*
@@ -82,11 +86,11 @@ static void flash_flush_caches(void) {}
 
 #	if defined(MCU_G431)
 /*
- * G431 (ARK 12S CAN) rewrite policy, V19. The F051 path below is unchanged.
+ * G431 (ARK 12S CAN) rewrite policy, since V19. The F051 path below is unchanged.
  *
  * - Never downgrade. The bootloader stamps its version into default_settings[]
  *   (bootloader/bootloader/DroneCAN/DroneCAN.c): 0x01 0x02 <VER> 0x01 0x23
- *   "NEOESC f051", once in each of V18 and V19. An older app on a newer
+ *   "NEOESC f051", once in each bootloader since V18. An older app on a newer
  *   chip used to put V18 back on any byte difference.
  * - A same-version mismatch is a damaged bootloader (an interrupted rewrite)
  *   and is repaired; an unidentifiable one (or our trampoline, below) too.
@@ -233,6 +237,12 @@ void maybe_update_bootloader(void)
 	if (ok && memcmp(have, want, len) == 0) {
 		/* Next boot plays a short success chirp before the normal tune. */
 		bootSoundMarkBootloaderUpdated();
+#		if DRONECAN_SUPPORT
+		/* The app was running, so the new bootloader should return to it. Without
+		 * this marker it waits in MAINTENANCE for RawCommand, which never comes
+		 * when no motor output is mapped to this ESC. */
+		set_rtc_backup_register(0, RTC_BKUP0_FLASHED);
+#		endif
 		NVIC_SystemReset();
 	}
 

@@ -13,7 +13,7 @@ These files are release (or branch) artifacts as flat binaries. They are stored 
 |---|---|---|---|
 | `AM32_F051_BOOTLOADER_ARK4IN1_V18.bin` | STM32F051, ARK 4IN1 (default embed) | PB4; **PA15 nSLEEP low** | [ARK32-bootloader](https://github.com/ARK-Electronics/ARK32-bootloader) `master` (`cdce0a2`, #4); product `AM32_F051_BOOTLOADER_ARK4IN1` |
 | `AM32_F051_BOOTLOADER_PB4_V18.bin` | STM32F051 generic PB4 (reference only) | PB4 | [ARK32-bootloader v18.0.0](https://github.com/ARK-Electronics/ARK32-bootloader/releases/tag/v18.0.0) (`0d667c5`), asset `AM32_F051_BOOTLOADER_PB4_V18.hex` |
-| `AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin` | STM32G431/G491, ARK 12S CAN ESC (`ARK_G431_CAN`) | PB4 (also FDCAN TX PB9 / RX PA11); **DRV ENABLE (PC9) held low** | **In-tree** [`bootloader/`](../bootloader/) (`make bootloader-g431-can`). From ARK32-bootloader `feat/ark-g431-can-dual-protocol` (`060c417`, UAVCAN hw **0.71**) plus CAN FD. |
+| `AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin` | STM32G431/G491, ARK 12S CAN ESC (`ARK_G431_CAN`) | PB4 (also FDCAN TX PB9 / RX PA11); **DRV ENABLE (PC9) held low** | **In-tree** [`bootloader/`](../bootloader/) (`make bootloader-g431-can`). From ARK32-bootloader `feat/ark-g431-can-dual-protocol` (`060c417`, UAVCAN hw **0.71**) plus CAN FD. |
 
 | Resource | URL |
 |---|---|
@@ -45,7 +45,7 @@ Either kill switch disables embed (`EMBED_BOOTLOADER=0` or `NO_EMBED_BL=1`).
 
 ### G431 CAN factory image
 
-`BL_IMAGE_G431_CAN` in the `Makefile` points at `AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin`. The same file is app-side embedded (above) and consumed by:
+`BL_IMAGE_G431_CAN` in the `Makefile` points at `AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin`. The same file is app-side embedded (above) and consumed by:
 
 ```bash
 make factory-image-g431-can
@@ -57,6 +57,7 @@ The factory builder places it at `0x08000000` (16 KiB region) and pads with `0xF
 
 ### G431 CAN bootloader versions
 
+- **V20:** the FDCAN receive interrupt empties its FIFO. It took one frame per interrupt, so frames that arrived while it was held off, as it is behind the flash write of each file.Read reply, waited for later traffic. An update that started in the bootloader with no ESC commands on its bus waited for the FC's background broadcasts before every read: 25 s of download for a 70 KB image, 3.5 s with V20. Apps from V20 on rewrite a V19 bootloader after their first software reset, which a finished CAN update provides.
 - **V19:** aligns libcanard's memory pool (`__attribute__((aligned(8)))`), which makes CAN updates work (see V18 below), and hardens the update path.
   - **Versioning:** once a bootloader version is released, every change to its binary must bump `BOOTLOADER_VERSION`. The app only ever upgrades, and treats a same-version mismatch as damage to repair. Lab units carrying an earlier, unreleased V19 build are therefore rewritten to this one.
   - **Write bounds (U1):** a DroneCAN firmware write is bounded to the app region and checked (read-back after a D-cache reset). A zero-length write never erases a page. A failed write, a failed read, 8 read errors at offset 0, or an empty file aborts (clears BKP0, resets). A repeated BeginFirmwareUpdate for the running update gets ERROR_IN_PROGRESS.
@@ -113,7 +114,7 @@ Source of truth is [`bootloader/`](../bootloader/), not a separate checkout:
 
 ```sh
 make bootloader-g431-can
-# installs Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin
+# installs Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin
 make ARK_G431_CAN
 make factory-image-g431-can
 ```
@@ -139,7 +140,7 @@ The compare is limited to the source file's length because `.bl_image` is padded
 
 ```sh
 arm-none-eabi-objcopy -O binary --only-section=.bl_image \
-  obj/AM32_ARK_G431_CAN_*.elf /tmp/embedded.bin
-cmp -n "$(wc -c < Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin)" \
-  /tmp/embedded.bin Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin
+  obj/ARK32_ARK_G431_CAN_*.elf /tmp/embedded.bin
+cmp -n "$(wc -c < Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin)" \
+  /tmp/embedded.bin Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin
 ```

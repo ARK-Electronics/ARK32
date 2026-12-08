@@ -183,7 +183,7 @@
  * override (verified: the .bin md5 reverts), so all three "different"
  * builds were the same default binary and the differences between runs
  * were run-to-run variance. Flash a swept build with
- *   hwci flash --bin obj/AM32_ARK_G431_CAN_<ver>.bin
+ *   hwci flash --bin obj/ARK32_ARK_G431_CAN_<ver>.bin
  * which skips the rebuild, and confirm the value actually took before
  * trusting any comparison.
  *
