@@ -23,7 +23,6 @@
 #	include "phaseouts.h"
 #	include "functions.h"
 #	include "filter.h"
-#	include "debug_uart.h"
 #	include "settings.h"
 #	include "motor_runtime.h"
 #	include "esc_state.h"
@@ -302,7 +301,6 @@ static void save_settings(void)
 {
 	saveEEpromSettings();
 	can_printf("saved settings");
-	debugUartPrint("param: saved settings\r\n");
 }
 
 /*
@@ -614,8 +612,6 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 	if (p != NULL && req.name.len != 0 && req.value.union_tag != UAVCAN_PROTOCOL_PARAM_VALUE_EMPTY) {
 		const char last_dir_reversed = eepromBuffer.direction_reversed;
 		const char last_bi_direction = eepromBuffer.bidirectional_mode;
-		int32_t set_log_val = 0;
-		uint8_t set_log_is_str = 0;
 		/* Only an accepted write marks the page dirty: a rejected set must not
 		 * trigger a save. */
 		uint8_t accepted = 1;
@@ -643,18 +639,14 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 						break;
 					}
 					*ptr8 = (uint8_t)req.value.integer_value;
-					set_log_val = (int32_t)req.value.integer_value;
 				} else if (ptr8 == &eepromBuffer.current_limit || ptr8 == &eepromBuffer.current_pid_p ||
 					   ptr8 == &eepromBuffer.current_pid_d) {
 					*ptr8 = req.value.integer_value / 2;
-					set_log_val = (int32_t)req.value.integer_value; /* user-facing amps */
 				} else {
 					*ptr8 = req.value.integer_value;
-					set_log_val = (int32_t)req.value.integer_value;
 				}
 				if (ptr8 == &eepromBuffer.timing_advance) {
 					*ptr8 = req.value.integer_value + 10; // adjust for advance level offset for eeprom v3
-					set_log_val = (int32_t)req.value.integer_value;
 				}
 				if (ptr8 == &eepromBuffer.motor_poles) {
 					applyMotorIdentitySettings();
@@ -682,7 +674,6 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 						}
 						motor_kv = (uint16_t)kv;
 						eepromBuffer.motor_kv = raw;
-						set_log_val = (int32_t)kv;
 						/* Advance / RPM envelopes were computed at boot from
 						 * old kV - refresh them now (AM32 identity tables). */
 						applyMotorIdentitySettings();
@@ -695,7 +686,6 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 					break;
 				}
 				*ptr16 = req.value.integer_value;
-				set_log_val = (int32_t)req.value.integer_value;
 				if (ptr16 == &low_cell_volt_cutoff) {
 					eepromBuffer.low_voltage_threshold = (uint8_t)(*ptr16 - 250);
 				}
@@ -703,7 +693,6 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 			}
 			case T_BOOL:
 				*(uint8_t *)p->ptr = req.value.boolean_value ? 1 : 0;
-				set_log_val = req.value.boolean_value ? 1 : 0;
 				break;
 			case T_STRING:
 				accepted = 0;
@@ -717,29 +706,12 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 								eepromBuffer.startup_melody[i] = 0xFF;
 							}
 						}
-						set_log_is_str = 1;
 					}
 				}
 				break;
 			default:
 				return;
 		}
-
-#	ifdef USE_DEBUG_UART
-		if (set_log_is_str) {
-			debugUartPrintf("param: %s=<string len=%u>\r\n", p->name, (unsigned)req.value.string_value.len);
-		} else {
-			debugUartPrintf("param: %s=%ld\r\n", p->name, (long)set_log_val);
-		}
-		if (p->ptr == (void *)&motor_kv || p->ptr == (void *)&eepromBuffer.motor_poles) {
-			debugUartPrintf("param: applied kv=%u poles=%u erpm_lo=%u erpm_hi=%u adv_q12=%u\r\n", (unsigned)motor_kv,
-					(unsigned)eepromBuffer.motor_poles, (unsigned)low_rpm_level, (unsigned)high_rpm_level,
-					(unsigned)advance_erpm_scale_q12);
-		}
-#	else
-		(void)set_log_val;
-		(void)set_log_is_str;
-#	endif
 
 		if (last_dir_reversed != eepromBuffer.direction_reversed || last_bi_direction != eepromBuffer.bidirectional_mode) {
 			// make dir_reversed and bi_direction change work without
