@@ -155,6 +155,22 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(page4[1], 4)
         self.assertEqual(page4[:1] + page4[2:], page[:1] + page[2:])
 
+    def test_can_erase_restores_the_factory_page(self):
+        import re
+        import gen_factory
+        header = gen_factory.generate(self.document, 4, (32, 0))
+        block = header[header.index('defined(ARK_G431_CAN)'):].split('};')[0]
+        erased = bytes(int(x, 16) for x in re.findall(r'0x([0-9a-f]{2})', block))
+        product = json.loads((REPO_ROOT / 'factory/ARK_G431_CAN_eeprom_defaults.json').read_text())
+        self.assertEqual(erased, build_eeprom_page(product, 32, 0, 4)[:self.document['bufferSize']])
+        fields = resolve_schema(self.document, 4, (32, 0))['fields']
+        shown = {key: from_raw(fields[key], erased[fields[key]['offset']])
+                 for key in ('motorKv', 'servoLowThreshold', 'servoHighThreshold', 'servoNeutral')}
+        # The configurator skeleton's 2220 kV and 1006/2006/1502 us are what an
+        # erase used to leave on a shipped 12S CAN ESC.
+        self.assertEqual(shown, {'motorKv': 1020, 'servoLowThreshold': 1020,
+                                 'servoHighThreshold': 1980, 'servoNeutral': 1500})
+
     def test_factory_temperature_accepts_disabled_sentinels_and_endpoints(self):
         product = json.loads((REPO_ROOT / 'factory/ARK_4IN1_F051_eeprom_defaults.json').read_text())
         for temperature in (255, 141, 70, 140):
@@ -198,7 +214,7 @@ class SchemaTests(unittest.TestCase):
             cmd = [sys.executable, str(SCRIPTS / 'eeprom/eeprom_tool.py'), 'generate', '--out', directory]
             processes = [subprocess.Popen(cmd) for _ in range(3)]
             self.assertEqual([p.wait() for p in processes], [0, 0, 0])
-            self.assertEqual(len(list(Path(directory).iterdir())), 4)
+            self.assertEqual(len(list(Path(directory).iterdir())), 5)
 
     def test_frozen_gui_schema_assets(self):
         import shutil
