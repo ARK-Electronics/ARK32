@@ -215,17 +215,17 @@
  * before the F051 ramp/governor work was ported to this target. */
 #	define RAMP_SPEED_LOW_RPM 3
 #	define RAMP_SPEED_HIGH_RPM 8
-/* Unconfigured-eeprom (and DroneCAN erase) max_ramp default; matches the
+/* Unconfigured-eeprom max_ramp default; matches the
 	 * factory JSON. 5 = 0.5 %/ms, full scale in 200 ms - what larger 12S ESCs
 	 * ship (APD/Hargrave default 50 % per 100 ms) rather than the 4IN1's
 	 * 1.0 %/ms. Layout 4 runs it in every regime including startup, so
 	 * spool-up slews at this rate too; that is the part to watch on the bench. */
 #	define TARGET_DEFAULT_MAX_RAMP 5
-/* Protection envelope a DroneCAN "restore defaults" must land on. Same
-	 * values as factory/ARK_G431_CAN_eeprom_defaults.json, enforced by
-	 * scripts/check-erase-defaults.py: an erase has to leave the ESC with the
-	 * protection it shipped with, not the AM32 configurator's disabled pair.
-	 * 105 C foldback onset over a 15 C band, 100 = 200 A. */
+/* The shipped protection envelope, the same values as
+	 * factory/ARK_G431_CAN_eeprom_defaults.json (gated by
+	 * scripts/check-erase-defaults.py). A param erase restores that factory
+	 * page itself; these are the run-time fallbacks and what the SITL erase
+	 * models. 105 C foldback onset over a 15 C band, 100 = 200 A. */
 #	define TARGET_DEFAULT_TEMPERATURE_LIMIT 105
 #	define TARGET_DEFAULT_CURRENT_LIMIT 100
 #	define TARGET_DEFAULT_TEMP_DERATE_BAND 15
@@ -422,14 +422,13 @@
 #endif
 
 /*
- * Protection defaults restored by a DroneCAN param ERASE, and the single
- * source of truth for default_settings[] bytes 43/44 plus the
- * post-skeleton band byte (184). These must equal what the product's
- * factory eeprom defaults JSON ships, or "restore defaults" in the field
- * silently changes a shipped ESC's protection envelope - the one config
- * change nobody re-checks afterwards. check-factory-image-ark.sh gates the
- * JSON against the built image; scripts/check-erase-defaults.py gates
- * these macros against the JSON.
+ * Protection defaults: what a DroneCAN param ERASE writes over the
+ * configurator skeleton's bytes 43/44 and the band byte (184) on a target
+ * with no factory page (SITL), and what an out-of-range temperature byte
+ * falls back to at run time. A product's values must equal its factory
+ * eeprom defaults JSON: scripts/check-erase-defaults.py gates these macros
+ * against the JSON, and check-factory-image-ark.sh gates the JSON against
+ * the built image.
  *
  * Values are the eeprom storage encoding: temperature in C, current in
  * 2 A counts (so 100 = 200 A, the largest settings.c will arm), band in C.

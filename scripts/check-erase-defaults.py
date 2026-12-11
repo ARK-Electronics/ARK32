@@ -1,23 +1,18 @@
 #!/usr/bin/env python3
-"""Gate: a DroneCAN "restore defaults" must land on the shipped protection.
+"""Gate: the TARGET_DEFAULT_* protection macros must match what the product ships.
 
-Three copies of the same numbers have to agree, or a field param-erase
-silently changes a shipped ESC's protection envelope:
+A DroneCAN param ERASE on a product with a factory JSON restores the factory
+page itself (eeprom_factory.h, generated from the JSON). The macros still have
+to agree with the JSON, since three things use them:
 
-  1. Inc/targets.h            TARGET_DEFAULT_{TEMPERATURE_LIMIT,CURRENT_LIMIT,
-                              TEMP_DERATE_BAND} for the product
-  2. Src/DroneCAN/DroneCAN.c  apply_post_skeleton_defaults() - what an ERASE
-                              re-applies on top of the generated configurator
-                              skeleton, which still carries upstream's
-                              protection-disabled bytes
-  3. factory/<PRODUCT>_eeprom_defaults.json   what production actually flashes
+  1. Src/runtime_loop.c and Src/settings.c fall back to them for an
+     out-of-range temperature byte and an unconfigured page's ramp.
+  2. Src/DroneCAN/DroneCAN.c apply_post_skeleton_defaults() writes them over
+     the configurator skeleton on targets with no factory page, so the SITL
+     targets' erase and seed image model a shipped ESC.
+  3. The schema's parameter defaults for TEMPERATURE_LIMIT name them.
 
-The skeleton itself is the AM32 configurator image and is deliberately left
-alone (schema/eeprom-defaults.hex is golden-pinned), so every value below is
-checked against the post-skeleton restore rather than the skeleton bytes.
-
-Only DroneCAN products can reach the erase path, so only those are checked;
-the array is compiled into DroneCAN.c and is unreachable on the 4IN1.
+Only DroneCAN products are checked, since only they reach the erase path.
 
 Usage: scripts/check-erase-defaults.py [PRODUCT ...]   (default: ARK_G431_CAN)
 """
