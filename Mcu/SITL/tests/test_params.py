@@ -203,3 +203,64 @@ def test_param_erase_restores_armed_protections(sitl_can_factory, state_stream,
             'erase restored %s, expected (105, 200, 15)' % ((t, c, b),)
     finally:
         node.close()
+
+
+def test_param_erase_restores_advertised_defaults(sitl_can_factory, state_stream,
+                                                 mcast_uri):
+    '''after an erase every parameter reads back as the default it advertises
+
+    A tool that resets one parameter sends that default back, so a default in
+    other units than the value (a stored byte, or a table literal the image
+    doesn't follow) sets something the erase never would.
+    '''
+    sitl = sitl_can_factory(
+        extra_args=['--node-id', '10'],
+        can_uri=mcast_uri,
+        wait_s=1.0)
+    sim = state_stream(sitl)
+    node, _found = _require_mcast_node(sitl, sim, mcast_uri, our_id=114)
+    try:
+        for name, value in (('MOTOR_KV', 3020), ('CELL_VOLTAGE_THRESHOLD', 340),
+                            ('ADVANCE_LEVEL', 4)):
+            assert _set_param(node, 10, name, value) is not None, \
+                'setup: could not set %s\n%s' % (name, sitl.log_tail())
+
+        ok = False
+        for _ in range(5):
+            req = dronecan.uavcan.protocol.param.ExecuteOpcode.Request()
+            req.opcode = req.OPCODE_ERASE
+            rsp = _request_wait(node, 10, req, timeout=3.0)
+            if rsp is not None and rsp.ok:
+                ok = True
+                break
+            time.sleep(0.3)
+        assert ok, 'OPCODE_ERASE failed\n' + sitl.log_tail()
+
+        seen = 0
+        wrong = {}
+        for index in range(100):
+            rsp = None
+            for _ in range(5):
+                req = dronecan.uavcan.protocol.param.GetSet.Request()
+                req.index = index
+                rsp = _request_wait(node, 10, req)
+                if rsp is not None:
+                    break
+                time.sleep(0.3)
+            assert rsp is not None, 'GetSet index %d failed\n%s' % (index, sitl.log_tail())
+            name = str(rsp.name)
+            if not name:
+                break
+            seen += 1
+            tag = dronecan.get_active_union_field(rsp.value)
+            # CAN_NODE is the harness's --node-id, not the page's
+            if tag not in ('integer_value', 'boolean_value') or name == 'CAN_NODE':
+                continue
+            value = getattr(rsp.value, tag)
+            default = getattr(rsp.default_value, tag)
+            if value != default:
+                wrong[name] = (value, default)
+        assert seen > 20, 'only %d parameters listed' % seen
+        assert not wrong, 'value, advertised default after an erase: %s' % wrong
+    finally:
+        node.close()

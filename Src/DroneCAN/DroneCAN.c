@@ -16,6 +16,7 @@
 #	include "eeprom.h"
 #	include "faults.h"
 #	include <stdarg.h>
+#	include <stddef.h>
 #	include <stdio.h>
 #	include <string.h>
 #	include "sys_can.h"
@@ -390,41 +391,25 @@ static uint32_t millis32(void)
   default settings, based on public/assets/eeprom_default.bin in AM32 configurator
   update to 2.19 default
  */
-/* The erase skeleton is generated from schema/eeprom.json: the 48 byte AM32
- * configurator image, byte-for-byte, so schema/eeprom-defaults.hex and the
- * factory pages stay what the configurator expects.
+/* A param ERASE restores one of two images.
  *
- * It is NOT the protection envelope this product ships. Upstream carries
- * 0x8d (141) and 0x66 (102) at bytes 43/44, both just OUTSIDE the ranges
- * settings.c arms (70..140 C, 1..100 raw = 2..200 A), so the stock image
- * silently disables both limiters - and a DroneCAN param ERASE memcpy's it
- * back over the page. Leaving it at that would mean "restore defaults"
- * quietly turns the protections off on a shipped ESC: the one config change
- * nobody would think to re-check. Byte 46 (input_type) is upstream's DShot,
- * which on a CAN-only board would take the ESC off the bus.
+ * A product with a factory JSON (ARK_G431_CAN) gets the page it shipped with:
+ * eeprom_factory.h is generated from factory/<PRODUCT>_eeprom_defaults.json
+ * by the code that builds the factory image, so the two cannot drift.
  *
- * apply_post_skeleton_defaults() therefore re-applies this target's shipped
- * values from the TARGET_DEFAULT_* macros in targets.h after the memcpy. It
- * is per-target on purpose: SITL keeps the generic defaults, ARK_G431_CAN
- * gets 105 C over a 15 C band and 100 raw = 200 A.
- *
- * 105 C: foldback onset, in line with professional 12S practice (APD/T-Motor
- * derate around 110) and inside the G4 die sensor's factory calibration span
- * (30..110 C). CAVEAT worth carrying: those vendors read an NTC on the power
- * stage, this reads the MCU die, and the die-to-FET delta on this board has
- * not been benched - if it turns out large, the onset belongs lower.
- * 100 raw = 200 A: the highest the enable gate accepts, ~80% of the ARK 12S
- * shunt rating, and above anything a healthy craft draws - a backstop, not a
- * flight limiter.
- *
- * Agreement between the macros and each product JSON is gated by
- * scripts/check-erase-defaults.py in CI.
- *
- * Byte 5 (max_ramp) is restored too: the skeleton's 0xa0 would run the
- * targets.h regime ceilings instead of the shipped ramp.
+ * Other DroneCAN targets (the SITL ones) get the 48 byte AM32 configurator
+ * skeleton from schema/eeprom.json, corrected by
+ * apply_post_skeleton_defaults(). The skeleton alone would turn both limiters
+ * off (bytes 43/44, 141/102, sit just outside the ranges settings.c arms),
+ * take a CAN-only board off the bus (byte 46 is upstream's DShot) and run the
+ * targets.h ramp ceilings (byte 5 is 0xa0). The TARGET_DEFAULT_* macros fix
+ * those bytes, and scripts/check-erase-defaults.py gates them against the
+ * ARK_G431_CAN JSON, so SITL restores the envelope a shipped ESC has.
  */
 #	include "eeprom_defaults.h"
+#	include "eeprom_factory.h"
 
+#	ifndef HAVE_FACTORY_SETTINGS
 /*
   Bytes an erase has to restore that the 48 byte configurator skeleton either
   gets wrong for this product (43/44/46) or does not reach at all (184).
@@ -464,6 +449,17 @@ static const uint8_t *erase_image(void)
 	return image.buffer;
 }
 
+#		define ERASE_IMAGE_DEFAULTS_LEN sizeof(default_settings)
+#	else
+static const uint8_t *erase_image(void)
+{
+	_Static_assert(sizeof(factory_settings) == sizeof(eepromBuffer.buffer), "factory settings block size");
+	return factory_settings;
+}
+
+#		define ERASE_IMAGE_DEFAULTS_LEN sizeof(factory_settings)
+#	endif
+
 #	ifdef MCU_SITL
 /* Seed a missing SITL eeprom file the way a factory-flashed ESC comes up,
  * rather than with erased flash or the bare skeleton (limiters disabled). */
@@ -478,6 +474,28 @@ const uint8_t *DroneCAN_default_settings(unsigned *len)
 static const uint8_t advance_level_v3_remap[] = {
 	0x00, 0x08, 0x10, 0x16 // old values 0-3 map to new values 0,8,16,22
 };
+
+/* ADVANCE_LEVEL on the wire: old 0-3 levels remapped, then the eeprom v3
+ * offset of 10 removed. */
+static int64_t advance_level_wire(int64_t raw)
+{
+	if ((uint64_t)raw < sizeof(advance_level_v3_remap)) {
+		raw = advance_level_v3_remap[raw];
+	}
+	if (raw >= 10) {
+		raw -= 10;
+	}
+	return raw;
+}
+
+/* The erase image's byte at index, or -1 where the image leaves it erased. */
+static int erase_image_byte(uint32_t index)
+{
+	if (index >= ERASE_IMAGE_DEFAULTS_LEN || erase_image()[index] == 0xff) {
+		return -1;
+	}
+	return erase_image()[index];
+}
 
 /*
  * Broadcast uavcan.protocol.debug.LogMessage.
@@ -741,11 +759,10 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_INTEGER_VALUE;
 				pkt.value.integer_value = *(uint8_t *)p->ptr;
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_INTEGER_VALUE;
-				if (eindex < sizeof(default_settings)) {
-					pkt.default_value.integer_value = erase_image()[eindex];
-				} else {
-					pkt.default_value.integer_value = p->default_value;
-				}
+				/* Bytes the image leaves erased (the CAN block) are what
+				 * load_settings() repairs to the table's default. */
+				pkt.default_value.integer_value =
+					erase_image_byte(eindex) >= 0 ? erase_image_byte(eindex) : p->default_value;
 				pkt.max_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
 				pkt.max_value.integer_value = p->max_value;
 				pkt.min_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
@@ -758,14 +775,10 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 					pkt.value.integer_value *= 2;
 				}
 				if ((uint8_t *)p->ptr == &eepromBuffer.timing_advance) {
-					// automatically remap old values
-					if ((uint64_t)pkt.value.integer_value < sizeof(advance_level_v3_remap)) {
-						pkt.value.integer_value = advance_level_v3_remap[pkt.value.integer_value];
-					}
-					// adjust for advance level offset for eeprom v3
-					if (pkt.value.integer_value >= 10) {
-						pkt.value.integer_value -= 10;
-					}
+					/* The default is a stored byte too: sent back unconverted,
+					 * it would set 10 levels more advance than it names. */
+					pkt.value.integer_value = advance_level_wire(pkt.value.integer_value);
+					pkt.default_value.integer_value = advance_level_wire(pkt.default_value.integer_value);
 				}
 				break;
 			case T_UINT16:
@@ -773,6 +786,14 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.value.integer_value = *(uint16_t *)p->ptr;
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_INTEGER_VALUE;
 				pkt.default_value.integer_value = p->default_value;
+				/* These two run from copies of a stored byte, so their defaults
+				 * come from the erase image like the byte parameters'. */
+				if (p->ptr == &motor_kv && erase_image_byte(offsetof(EEprom_t, motor_kv)) >= 0) {
+					pkt.default_value.integer_value = erase_image_byte(offsetof(EEprom_t, motor_kv)) * 40 + 20;
+				} else if (p->ptr == &low_cell_volt_cutoff &&
+					   erase_image_byte(offsetof(EEprom_t, low_voltage_threshold)) >= 0) {
+					pkt.default_value.integer_value = erase_image_byte(offsetof(EEprom_t, low_voltage_threshold)) + 250;
+				}
 				pkt.max_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
 				pkt.max_value.integer_value = p->max_value;
 				pkt.min_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
@@ -794,11 +815,8 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_BOOLEAN_VALUE;
 				pkt.value.boolean_value = (*(uint8_t *)p->ptr) ? true : false;
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_BOOLEAN_VALUE;
-				if (eindex < sizeof(default_settings)) {
-					pkt.default_value.boolean_value = !!erase_image()[eindex];
-				} else {
-					pkt.default_value.boolean_value = !!p->default_value;
-				}
+				pkt.default_value.boolean_value =
+					erase_image_byte(eindex) >= 0 ? !!erase_image_byte(eindex) : !!p->default_value;
 				break;
 			default:
 				return;
@@ -833,7 +851,12 @@ static void handle_param_ExecuteOpcode(CanardInstance *ins, CanardRxTransfer *tr
 			can_printf("No erase while running");
 		} else {
 			can_printf("resetting to defaults");
+			/* Byte 2 is the bootloader's version stamp, not a setting. An
+			 * erase that changed it would have the bootloader erase and
+			 * rewrite the page at its next start just to put it back. */
+			const uint8_t bootloader_version = eepromBuffer.bootloader_version;
 			memcpy(eepromBuffer.buffer, erase_image(), sizeof(eepromBuffer.buffer));
+			eepromBuffer.bootloader_version = bootloader_version;
 			save_flash_nolib(eepromBuffer.buffer, sizeof(eepromBuffer.buffer), eeprom_address);
 			loadEEpromSettings();
 			load_settings();

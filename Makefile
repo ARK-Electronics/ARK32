@@ -17,7 +17,7 @@ MAIN_SRC_DIR := Src
 MAIN_INC_DIR := Inc
 OBJ := obj
 GENERATED_DIR := $(OBJ)/generated
-GENERATED_EEPROM := $(GENERATED_DIR)/eeprom_layout.h $(GENERATED_DIR)/eeprom_defaults.h $(GENERATED_DIR)/eeprom_params.c $(GENERATED_DIR)/eeprom_onload.h
+GENERATED_EEPROM := $(GENERATED_DIR)/eeprom_layout.h $(GENERATED_DIR)/eeprom_defaults.h $(GENERATED_DIR)/eeprom_factory.h $(GENERATED_DIR)/eeprom_params.c $(GENERATED_DIR)/eeprom_onload.h
 
 SRC_DIRS_COMMON := $(MAIN_SRC_DIR)
 
@@ -392,7 +392,8 @@ format_changed:
 	$(QUIET)bash scripts/format.sh --changed
 
 # Grouped outputs ensure parallel one-shot links cannot race the generator.
-$(GENERATED_EEPROM) &: schema/eeprom.json schema/eeprom.schema.json Inc/version.h $(wildcard scripts/eeprom/*.py)
+$(GENERATED_EEPROM) &: schema/eeprom.json schema/eeprom.schema.json Inc/version.h $(wildcard scripts/eeprom/*.py) \
+		$(wildcard factory/*_eeprom_defaults.json) scripts/build_factory_image.py
 	$(QUIET)python3 scripts/eeprom/eeprom_tool.py generate --out $(GENERATED_DIR)
 
 .PHONY: eeprom-check

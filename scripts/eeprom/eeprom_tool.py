@@ -6,6 +6,7 @@ import sys
 import tempfile
 
 import gen_defaults
+import gen_factory
 import gen_layout
 import gen_onload
 import gen_params
@@ -27,6 +28,7 @@ def main():
         resolved = resolve_schema(document, layout, firmware)
         outputs = {'eeprom_layout.h': gen_layout.generate(resolved),
                    'eeprom_defaults.h': gen_defaults.generate(document, layout, firmware),
+                   'eeprom_factory.h': gen_factory.generate(document, layout, firmware),
                    'eeprom_params.c': gen_params.generate(resolved),
                    'eeprom_onload.h': gen_onload.generate(resolved)}
         args.out.mkdir(parents=True, exist_ok=True)
