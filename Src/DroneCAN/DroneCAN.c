@@ -16,6 +16,7 @@
 #	include "eeprom.h"
 #	include "faults.h"
 #	include <stdarg.h>
+#	include <stddef.h>
 #	include <stdio.h>
 #	include <string.h>
 #	include "sys_can.h"
@@ -474,6 +475,28 @@ static const uint8_t advance_level_v3_remap[] = {
 	0x00, 0x08, 0x10, 0x16 // old values 0-3 map to new values 0,8,16,22
 };
 
+/* ADVANCE_LEVEL on the wire: old 0-3 levels remapped, then the eeprom v3
+ * offset of 10 removed. */
+static int64_t advance_level_wire(int64_t raw)
+{
+	if ((uint64_t)raw < sizeof(advance_level_v3_remap)) {
+		raw = advance_level_v3_remap[raw];
+	}
+	if (raw >= 10) {
+		raw -= 10;
+	}
+	return raw;
+}
+
+/* The erase image's byte at index, or -1 where the image leaves it erased. */
+static int erase_image_byte(uint32_t index)
+{
+	if (index >= ERASE_IMAGE_DEFAULTS_LEN || erase_image()[index] == 0xff) {
+		return -1;
+	}
+	return erase_image()[index];
+}
+
 /*
  * Broadcast uavcan.protocol.debug.LogMessage.
  * level: UAVCAN_PROTOCOL_DEBUG_LOGLEVEL_*
@@ -738,11 +761,8 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_INTEGER_VALUE;
 				/* Bytes the image leaves erased (the CAN block) are what
 				 * load_settings() repairs to the table's default. */
-				if (eindex < ERASE_IMAGE_DEFAULTS_LEN && erase_image()[eindex] != 0xff) {
-					pkt.default_value.integer_value = erase_image()[eindex];
-				} else {
-					pkt.default_value.integer_value = p->default_value;
-				}
+				pkt.default_value.integer_value =
+					erase_image_byte(eindex) >= 0 ? erase_image_byte(eindex) : p->default_value;
 				pkt.max_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
 				pkt.max_value.integer_value = p->max_value;
 				pkt.min_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
@@ -755,14 +775,10 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 					pkt.value.integer_value *= 2;
 				}
 				if ((uint8_t *)p->ptr == &eepromBuffer.timing_advance) {
-					// automatically remap old values
-					if ((uint64_t)pkt.value.integer_value < sizeof(advance_level_v3_remap)) {
-						pkt.value.integer_value = advance_level_v3_remap[pkt.value.integer_value];
-					}
-					// adjust for advance level offset for eeprom v3
-					if (pkt.value.integer_value >= 10) {
-						pkt.value.integer_value -= 10;
-					}
+					/* The default is a stored byte too: sent back unconverted,
+					 * it would set 10 levels more advance than it names. */
+					pkt.value.integer_value = advance_level_wire(pkt.value.integer_value);
+					pkt.default_value.integer_value = advance_level_wire(pkt.default_value.integer_value);
 				}
 				break;
 			case T_UINT16:
@@ -770,6 +786,14 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.value.integer_value = *(uint16_t *)p->ptr;
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_INTEGER_VALUE;
 				pkt.default_value.integer_value = p->default_value;
+				/* These two run from copies of a stored byte, so their defaults
+				 * come from the erase image like the byte parameters'. */
+				if (p->ptr == &motor_kv && erase_image_byte(offsetof(EEprom_t, motor_kv)) >= 0) {
+					pkt.default_value.integer_value = erase_image_byte(offsetof(EEprom_t, motor_kv)) * 40 + 20;
+				} else if (p->ptr == &low_cell_volt_cutoff &&
+					   erase_image_byte(offsetof(EEprom_t, low_voltage_threshold)) >= 0) {
+					pkt.default_value.integer_value = erase_image_byte(offsetof(EEprom_t, low_voltage_threshold)) + 250;
+				}
 				pkt.max_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
 				pkt.max_value.integer_value = p->max_value;
 				pkt.min_value.union_tag = UAVCAN_PROTOCOL_PARAM_NUMERICVALUE_INTEGER_VALUE;
@@ -791,11 +815,8 @@ static void handle_param_GetSet(CanardInstance *ins, CanardRxTransfer *transfer)
 				pkt.value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_BOOLEAN_VALUE;
 				pkt.value.boolean_value = (*(uint8_t *)p->ptr) ? true : false;
 				pkt.default_value.union_tag = UAVCAN_PROTOCOL_PARAM_VALUE_BOOLEAN_VALUE;
-				if (eindex < ERASE_IMAGE_DEFAULTS_LEN && erase_image()[eindex] != 0xff) {
-					pkt.default_value.boolean_value = !!erase_image()[eindex];
-				} else {
-					pkt.default_value.boolean_value = !!p->default_value;
-				}
+				pkt.default_value.boolean_value =
+					erase_image_byte(eindex) >= 0 ? !!erase_image_byte(eindex) : !!p->default_value;
 				break;
 			default:
 				return;
