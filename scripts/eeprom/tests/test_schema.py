@@ -12,7 +12,7 @@ sys.path.insert(0, str(SCRIPTS / 'eeprom'))
 sys.path.insert(0, str(SCRIPTS))
 from schema import (REPO_ROOT, default_bytes, from_raw, load_schema, resolve_field,
                     resolve_schema, to_raw, validate_json_schema, validate_layout)
-from build_factory_image import FactoryImageError, build_eeprom_page, encode_advance_degrees, encode_motor_kv
+from build_factory_image import FactoryImageError, bootloader_version, build_eeprom_page, encode_advance_degrees, encode_motor_kv
 
 
 class SchemaTests(unittest.TestCase):
@@ -154,6 +154,25 @@ class SchemaTests(unittest.TestCase):
         page4 = build_eeprom_page(product, 32, 0, 4)
         self.assertEqual(page4[1], 4)
         self.assertEqual(page4[:1] + page4[2:], page[:1] + page[2:])
+
+    def test_factory_page_carries_the_shipped_bootloader_version(self):
+        # The bootloader rewrites byte 2 to its own version on the first
+        # software reset unless the page already holds it.
+        product = json.loads((REPO_ROOT / 'factory/ARK_4IN1_F051_eeprom_defaults.json').read_text())
+        plain = build_eeprom_page(product, 32, 3, 4)
+        stamped = build_eeprom_page(product, 32, 3, 4, bootloader_ver=18)
+        self.assertEqual(stamped[2], 18)
+        self.assertEqual(stamped[:2] + stamped[3:], plain[:2] + plain[3:])
+
+    def test_bootloader_version_of_the_committed_bootloaders(self):
+        f051 = REPO_ROOT / 'Bootloaders/AM32_F051_BOOTLOADER_ARK4IN1_V18.bin'
+        g431 = REPO_ROOT / 'Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin'
+        self.assertEqual(bootloader_version(f051.read_bytes(), f051), 18)
+        self.assertEqual(bootloader_version(g431.read_bytes(), g431), 20)
+        with self.assertRaisesRegex(FactoryImageError, 'file name says V19'):
+            bootloader_version(g431.read_bytes(), Path('AM32_G431_BOOTLOADER_ARKG4_CAN_V19.bin'))
+        with self.assertRaisesRegex(FactoryImageError, 'cannot tell'):
+            bootloader_version(f051.read_bytes(), Path('bootloader.bin'))
 
     def test_can_erase_restores_the_factory_page(self):
         import re

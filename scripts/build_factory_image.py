@@ -146,9 +146,43 @@ def resolve_flash_map(defaults: dict) -> dict:
     return m
 
 
+# Every ARK bootloader since V18 carries its version in this signature
+# (bootloader/bootloader/DroneCAN/DroneCAN.c default_settings[]; the app's
+# bl_image_version() reads the same bytes). The F051 bootloader has no DroneCAN
+# and so no signature; its version is in the committed file's name.
+_BL_SIGNATURE = re.compile(rb"\x01\x02(.)\x01\x23NEOESC f051", re.S)
+_BL_FILE_VERSION = re.compile(r"_V(\d+)\.bin$")
+
+
+def bootloader_version(image: bytes, path: Path) -> int:
+    """The version a bootloader stamps into settings byte 2 (update_EEPROM()).
+
+    The factory page has to carry it already, or the first software reset into
+    the bootloader (the first configurator session) erases and rewrites the
+    page just to change that byte, and a power loss in that window blanks it.
+    """
+    stamped = {m.group(1)[0] for m in _BL_SIGNATURE.finditer(image)}
+    named = _BL_FILE_VERSION.search(path.name)
+    if len(stamped) > 1:
+        raise FactoryImageError(f"{path}: bootloader carries several version signatures {sorted(stamped)}")
+    if stamped and named and stamped != {int(named.group(1))}:
+        raise FactoryImageError(
+            f"{path}: file name says V{named.group(1)} but the image is V{stamped.pop()}")
+    if stamped:
+        return stamped.pop()
+    if named:
+        return int(named.group(1))
+    raise FactoryImageError(
+        f"{path}: cannot tell the bootloader version (no signature, no _V<n>.bin name)")
+
+
 def build_eeprom_page(defaults: dict, version_major: int, version_minor: int,
-                      eeprom_version: int, page_size: int = EEPROM_PAGE_SIZE) -> bytes:
-    """Build the exact product page over the schema's historical erase prefix."""
+                      eeprom_version: int, page_size: int = EEPROM_PAGE_SIZE,
+                      bootloader_ver: int | None = None) -> bytes:
+    """Build the exact product page over the schema's historical erase prefix.
+
+    bootloader_ver is the version of the bootloader shipped beside the page;
+    without one, byte 2 keeps the schema's historical 1."""
     if page_size < EEPROM_SETTINGS_SIZE:
         raise FactoryImageError(
             f"flash_map.eeprom_page_size {page_size} is smaller than the "
@@ -160,6 +194,8 @@ def build_eeprom_page(defaults: dict, version_major: int, version_minor: int,
     buf[:len(prefix)] = prefix
     stamps = {"eepromVersion": eeprom_version, "firmwareMajor": version_major,
               "firmwareMinor": version_minor}
+    if bootloader_ver is not None:
+        stamps["bootloaderVersion"] = bootloader_ver
     for key, value in stamps.items():
         buf[fields[key]["offset"]] = value
     for field in fields.values():
@@ -181,7 +217,7 @@ def build_eeprom_page(defaults: dict, version_major: int, version_minor: int,
 def decode_summary(page: bytes) -> list[str]:
     """Display the schema-resolved product values for a production check."""
     fields = resolve_schema(_SCHEMA, page[1], (page[3], page[4]))["fields"]
-    return [f"eeprom_version={page[1]} fw={page[3]}.{page[4]}"] + [
+    return [f"eeprom_version={page[1]} bootloader={page[2]} fw={page[3]}.{page[4]}"] + [
         f"{field['factory']['key']}={from_raw(field, page[field['offset']])} {field.get('unit', '')}".rstrip()
         for field in fields.values()
         if "factory" in field and not (field["factory"].get("optional")
@@ -271,10 +307,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     fmap = resolve_flash_map(defaults)
-    eeprom_page = build_eeprom_page(defaults, ver_maj, ver_min, eeprom_ver,
-                                    fmap["eeprom_page_size"])
+    bl_ver = None
     if args.bootloader is not None:
         bootloader = args.bootloader.read_bytes()
+        bl_ver = bootloader_version(bootloader, args.bootloader)
     elif args.allow_empty_bootloader:
         print("warning: no bootloader image; leaving the region erased",
               file=sys.stderr)
@@ -283,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
         raise FactoryImageError(
             "--bootloader is required (or pass --allow-empty-bootloader)")
     app = args.app.read_bytes()
+    eeprom_page = build_eeprom_page(defaults, ver_maj, ver_min, eeprom_ver,
+                                    fmap["eeprom_page_size"], bl_ver)
 
     image = build_full_image(bootloader, app, eeprom_page, fmap)
 

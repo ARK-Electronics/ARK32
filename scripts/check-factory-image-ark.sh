@@ -235,6 +235,14 @@ servo_lo = (int(s["pwm_input_min_us"]) - 750) // 2
 servo_hi = (int(s["pwm_input_max_us"]) - 1750) // 2
 
 expect(1, int(defaults.get("eeprom_version", 3)), "eeprom_version")
+# Byte 2 must already hold the shipped bootloader's version: otherwise the
+# bootloader's update_EEPROM() erases and rewrites the page on the first
+# software reset into it (the first configurator session), and a power loss
+# there leaves the ESC with an erased page.
+if bl:
+    sys.path.insert(0, "scripts")
+    from build_factory_image import bootloader_version
+    expect(2, bootloader_version(bl, bl_path), "bootloader_version")
 expect(5, max_ramp, "max_ramp")
 expect(21, int(s["variable_pwm"]), "variable_pwm")
 expect(23, adv_level, "advance_level")

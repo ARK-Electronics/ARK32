@@ -50,7 +50,7 @@ openocd -f interface/stlink.cfg -f target/stm32f0x.cfg \
 |--------|---------|------|--------|
 | Bootloader | `0x08000000` | 4 KiB | `Bootloaders/AM32_F051_BOOTLOADER_ARK4IN1_V18.bin` (0xFF padded; PB4 signal + PA15 nSLEEP low) |
 | Application | `0x08001000` | 27 KiB | `make ARK_4IN1_F051` app `.bin` (0xFF padded) |
-| EEPROM | `0x08007C00` | 1 KiB | Defaults from [`ARK_4IN1_F051_eeprom_defaults.json`](ARK_4IN1_F051_eeprom_defaults.json) |
+| EEPROM | `0x08007C00` | 1 KiB | Defaults from [`ARK_4IN1_F051_eeprom_defaults.json`](ARK_4IN1_F051_eeprom_defaults.json); byte 2 holds the bootloader's version (18) |
 
 ### STM32G431 ARK 12S CAN (128 KiB)
 
@@ -58,7 +58,7 @@ openocd -f interface/stlink.cfg -f target/stm32f0x.cfg \
 |--------|---------|------|--------|
 | Bootloader | `0x08000000` | 16 KiB | `Bootloaders/AM32_G431_BOOTLOADER_ARKG4_CAN_V20.bin` (16 KiB region, file ~15.5 KiB + 0xFF pad) |
 | Application | `0x08004000` | ~111.5 KiB | `make ARK_G431_CAN` (`ldscript_CAN.ld`) |
-| EEPROM | `0x0801F800` | 2 KiB | [`ARK_G431_CAN_eeprom_defaults.json`](ARK_G431_CAN_eeprom_defaults.json) |
+| EEPROM | `0x0801F800` | 2 KiB | [`ARK_G431_CAN_eeprom_defaults.json`](ARK_G431_CAN_eeprom_defaults.json); byte 2 holds the bootloader's version (20) |
 
 ## Production EEPROM defaults (shared ARK vehicle policy)
 
